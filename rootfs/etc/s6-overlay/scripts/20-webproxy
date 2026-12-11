@@ -231,6 +231,22 @@ if [[ -n "$PROXY_READ_TIMEOUT" ]]; then
     sed -i 's|^\(\s*\)### \(proxy_read_timeout\s\+\)tttt\(;\s*\)|\1\2'"$PROXY_READ_TIMEOUT"'\3|g' /etc/nginx/sites-available/default
 fi
 
+# Keep the internal subdomain dispatch status separate from the configurable
+# GeoIP and BlockBot response codes so error_page cannot intercept blocked requests.
+geoip_response_code=-1
+blockbot_response_code=-1
+if [[ "$GEOIP_RESPONSECODE" =~ ^[0-9]+$ ]]; then
+    geoip_response_code=$((10#$GEOIP_RESPONSECODE))
+fi
+if [[ "$BLOCKBOT_RESPONSECODE" =~ ^[0-9]+$ ]]; then
+    blockbot_response_code=$((10#$BLOCKBOT_RESPONSECODE))
+fi
+
+subdomains_response_code=418
+while (( subdomains_response_code == geoip_response_code || subdomains_response_code == blockbot_response_code )); do
+    (( subdomains_response_code++ ))
+done
+
 # Ensure SUBDOMAINS dispatch works for all server blocks, including certbot-managed SSL blocks.
 tmp_default_1="$(mktemp)"
 tmp_default_2="$(mktemp)"
@@ -272,13 +288,13 @@ awk '
             indent = substr($0, RSTART, RLENGTH)
             print indent "set $subdomains_target \"\";"
             print indent "include /run/nginx/subdomains_routes.conf;"
-            print indent "error_page 418 = $subdomains_target;"
+            print indent "error_page " subdomains_response_code " = $subdomains_target;"
             print indent "if ($subdomains_target != \"\") {"
-            print indent "    return 418;"
+            print indent "    return " subdomains_response_code ";"
             print indent "}"
         }
     }
-' "$tmp_default_1" > "$tmp_default_2"
+' subdomains_response_code="$subdomains_response_code" "$tmp_default_1" > "$tmp_default_2"
 
 mv "$tmp_default_2" /etc/nginx/sites-available/default
 rm -f "$tmp_default_1"
