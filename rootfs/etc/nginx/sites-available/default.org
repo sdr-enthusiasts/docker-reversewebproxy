@@ -33,9 +33,9 @@ server {
 		# as directory, then fall back to displaying a 404.
 		set $subdomains_target "";
 		include /run/nginx/subdomains_routes.conf;
-		error_page 418 = $subdomains_target;
+		error_page 419 = $subdomains_target;
 		if ($subdomains_target != "") {
-			return 418;
+			return 419;
 		}
 		try_files $uri $uri/ =404;
 
